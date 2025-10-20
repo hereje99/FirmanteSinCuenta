@@ -1,0 +1,51 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-T-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Firma de PDF del Lado del Cliente</title>
+    <script src="https://cdn.jsdelivr.net/npm/node-forge@1.3.1/dist/forge.min.js"></script>
+    <style>
+        body { font-family: sans-serif; margin: 2em; }
+       .container { max-width: 600px; margin: auto; padding: 20px; border: 1px solid #ccc; border-radius: 5px; }
+       .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; }
+        input[type="file"], input[type="password"] { width: 100%; padding: 8px; box-sizing: border-box; }
+        button { padding: 10px 15px; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:disabled { background-color: #ccc; }
+        #status { margin-top: 20px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>Firmar Documento PDF</h2>
+        <p>Este proceso se realiza completamente en su navegador. Su clave privada y contraseña nunca se envían al servidor.</p>
+        
+        <div class="form-group">
+            <label for="pdfFile">1. Seleccione el archivo PDF a firmar:</label>
+            <input type="file" id="pdfFile" accept=".pdf" required>
+        </div>
+
+        <div class="form-group">
+            <label for="certFile">2. Seleccione su certificado público (.cer):</label>
+            <input type="file" id="certFile" accept=".cer" required>
+        </div>
+
+        <div class="form-group">
+            <label for="keyFile">3. Seleccione su clave privada (.key):</label>
+            <input type="file" id="keyFile" accept=".key" required>
+        </div>
+
+        <div class="form-group">
+            <label for="password">4. Ingrese la contraseña de su clave privada:</label>
+            <input type="password" id="password" required>
+        </div>
+
+        <button id="signButton">Firmar y Descargar PDF</button>
+
+        <div id="status"></div>
+    </div>
+
+    <script src="signature-logic.js"></script>
+</body>
+</html>
