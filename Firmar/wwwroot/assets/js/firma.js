@@ -1,8 +1,11 @@
 ﻿async function toBase64(file) {
-    return await new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => resolve(reader.result.split(',')[1]);
-        reader.onerror = reject;
+        reader.onload = () => {
+            const base64 = reader.result.split(',')[1];
+            resolve(base64);
+        };
+        reader.onerror = error => reject(error);
         reader.readAsDataURL(file);
     });
 }
@@ -13,75 +16,62 @@ async function firmarPdfConFIEL(pdfFile, cerFile, keyFile, password) {
     const keyBase64 = await toBase64(keyFile);
     const token = crypto.randomUUID();
 
-    // 1️⃣ Solicitar HASH al servidor
+    // pedir hash + dataToSign
     const resp = await fetch('https://localhost:7039/api/Firma/ObtenHASH', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ PdfBase64: pdfBase64, Token: token })
+        body: JSON.stringify({ pdfBase64, token })
     });
-
-    if (!resp.ok) {
-        const txt = await resp.text();
-        throw new Error("Error al obtener hash: " + txt);
-    }
-
+    if (!resp.ok) throw new Error(await resp.text());
     const data = await resp.json();
 
-    if (!data || !data.hash) {
-        console.error("Respuesta inesperada:", data);
-        throw new Error("El servidor no devolvió un hash válido");
-    }
+    const dataToSignB64 = data.dataToSign || data.DataToSign;
+    if (!dataToSignB64) throw new Error("Backend no devolvió dataToSign");
+    const toSignBin = forge.util.decode64(dataToSignB64);
 
-    console.log("HASH recibido:", data.hash);
-    const hashB64 = data.hash;
-
-    // 2️⃣ Construir objetos Forge
-    const pki = forge.pki;
-    const certPem = '-----BEGIN CERTIFICATE-----\n' +
-        cerBase64.match(/.{1,64}/g).join('\n') +
-        '\n-----END CERTIFICATE-----';
-    const cert = pki.certificateFromPem(certPem);
+    // cert + key
+    const certPem = '-----BEGIN CERTIFICATE-----\n' + cerBase64.match(/.{1,64}/g).join('\n') + '\n-----END CERTIFICATE-----';
+    const cert = forge.pki.certificateFromPem(certPem);
     const keyDer = forge.util.decode64(keyBase64);
     const asn1 = forge.asn1.fromDer(keyDer);
-    const privInfo = pki.decryptPrivateKeyInfo(asn1, password);
-    const privateKey = pki.privateKeyFromAsn1(privInfo);
-    
+    const privInfo = forge.pki.decryptPrivateKeyInfo(asn1, password);
+    const privateKey = forge.pki.privateKeyFromAsn1(privInfo);
 
-    // 3️⃣ Crear PKCS#7 detached sobre el hash recibido
+    // sha256 de los bytes reales
+    //const md = forge.md.sha256.create();
+    //md.update(toSignBin, 'binary');
+    //const digestBin = md.digest().getBytes();
+
+    const md = forge.md.sha1.create();
+    md.update(toSignBin);
+    const digestBin = md.digest().getBytes();
+
+    // PKCS#7 detached con SOLO contentType + messageDigest
     const p7 = forge.pkcs7.createSignedData();
-    p7.content = forge.util.createBuffer(''); 
+    p7.content = new forge.util.ByteBuffer(toSignBin);
     p7.addCertificate(cert);
-    console.log('1');
-    const hashBytes = forge.util.decode64(hashB64);   //Aquí sucede el error: Uncaught (in promise) TypeError: can't access property "replace", e is undefined
-    console.log('2'); //ya llega hasta esta línea
-
-
     p7.addSigner({
         key: privateKey,
         certificate: cert,
-        digestAlgorithm: forge.pki.oids.sha256,
+        //digestAlgorithm: forge.pki.oids.sha256,
+        digestAlgorithm: forge.pki.oids.sha1,
         authenticatedAttributes: [
             { type: forge.pki.oids.contentType, value: forge.pki.oids.data },
-            { type: forge.pki.oids.messageDigest, value: hashBytes },
+            { type: forge.pki.oids.messageDigest, value: digestBin },
             { type: forge.pki.oids.signingTime, value: new Date() }
         ]
     });
-
-
     p7.sign({ detached: true });
 
-    // 4️⃣ Convertir PKCS#7 a Base64 (DER)
     const pkcs7Der = forge.asn1.toDer(p7.toAsn1()).getBytes();
     const pkcs7B64 = forge.util.encode64(pkcs7Der);
 
-
-    // 5️⃣ Enviar al backend para insertar firma
+    // cerrar en B
     const resFinal = await fetch('https://localhost:7039/api/Firma/CierraFirma', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ Token: token, Pkcs7Base64: pkcs7B64 })
+        body: JSON.stringify({ token, pkcs7Base64: pkcs7B64 })
     });
-
     if (!resFinal.ok) {
         alert('Error al cerrar firma: ' + await resFinal.text());
         return;
@@ -95,3 +85,7 @@ async function firmarPdfConFIEL(pdfFile, cerFile, keyFile, password) {
     a.click();
     URL.revokeObjectURL(url);
 }
+
+
+
+
