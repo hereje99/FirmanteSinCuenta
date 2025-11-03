@@ -2,25 +2,15 @@
 using iText.Signatures;
 using System.IO;
 
-public class MyExternalSignatureContainer : IExternalSignatureContainer
+public sealed class MyExternalSignatureContainer : IExternalSignatureContainer
 {
     private readonly byte[] _cms;
 
-    public MyExternalSignatureContainer(byte[] cms)
-    {
-        _cms = cms;
-    }
+    public MyExternalSignatureContainer(byte[] cms) => _cms = cms;
 
-    public byte[] Sign(Stream data)
-    {
-        // devolvemos el CMS que armó el navegador
-        return _cms;
-    }
+    // Devuelve el CMS generado en el cliente (sin modificar nada).
+    public byte[] Sign(Stream data) => _cms;
 
-    public void ModifySigningDictionary(PdfDictionary signDic)
-    {
-        signDic.Put(PdfName.Type, PdfName.Sig);
-        signDic.Put(PdfName.Filter, PdfName.Adobe_PPKLite);
-        signDic.Put(PdfName.SubFilter, PdfName.Adbe_pkcs7_detached);
-    }
+    // No tocar el diccionario: A ya definió Filter/SubFilter.
+    public void ModifySigningDictionary(PdfDictionary signDic) { }
 }
